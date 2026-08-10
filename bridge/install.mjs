@@ -20,7 +20,7 @@ const bridgeDir =
   path.join(os.homedir(), "Documents", "ElMisterBridgeV3");
 const srcLua = path.join(repoRoot, "bridge", "fc_auto.lua");
 const dstLua = path.join(scriptsDir, "elmister_v3_auto.lua");
-const pathsFile = path.join(scriptsDir, "fc_le_paths.json");
+const pathsFile = path.join(scriptsDir, "fc_v3_paths.json");
 
 for (const dir of [scriptsDir, bridgeDir, path.join(bridgeDir, "commands")]) {
   fs.mkdirSync(dir, { recursive: true });
@@ -47,7 +47,7 @@ fs.writeFileSync(
   ),
   "utf8",
 );
-console.log(`[bridge] fc_le_paths.json escrito -> ${pathsFile}`);
+console.log(`[bridge] fc_v3_paths.json escrito -> ${pathsFile}`);
 
 console.log("\nListo. En el juego: Live Editor -> Lua -> Execute -> elmister_v3_auto.lua");
 console.log(`Commands -> ${path.join(bridgeDir, "commands")}`);

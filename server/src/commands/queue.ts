@@ -22,35 +22,50 @@ export interface CommandResult {
 }
 
 /**
- * Cola de comandos app -> juego. Cada comando se escribe como <commandsDir>/<id>.json
- * y queda en command_queue con status 'pending'. El bridge los ejecuta al correr
- * el script en el juego y deja el resultado en <resultsDir>/<id>.json.
+ * Cola de comandos app -> juego.
+ *
+ * El transporte es UN SOLO archivo <commandsDir>/pending.json (manifest con un
+ * array de comandos). El bridge lo lee directamente, ejecuta cada comando en el
+ * juego y deja UN archivo por comando en <resultsDir>/<id>.json. El server
+ * consume esos resultados, actualiza la DB y saca los ids procesados del
+ * manifest. Evita listar directorios en Lua (io.popen no funciona en el
+ * sandbox del Live Editor).
  */
 export class CommandQueue {
+  private readonly manifestPath: string;
+
   constructor(
     private db: DatabaseSync,
     private paths: BridgePaths,
-  ) {}
+  ) {
+    this.manifestPath = path.join(this.paths.commandsDir, "pending.json");
+  }
 
-  private writeFile(p: string, data: unknown): void {
-    fs.writeFileSync(p, JSON.stringify(data, null, 2), "utf8");
+  private readManifest(): Command[] {
+    if (!fs.existsSync(this.manifestPath)) return [];
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.manifestPath, "utf8"));
+      return Array.isArray(raw) ? (raw as Command[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeManifest(commands: Command[]): void {
+    fs.writeFileSync(this.manifestPath, JSON.stringify(commands, null, 2), "utf8");
   }
 
   enqueue(action: string, payload: CommandPayload): Command {
-    const id = randomUUID();
-    const cmd: Command = { id, action, payload };
-    this.writeFile(path.join(this.paths.commandsDir, `${id}.json`), {
-      id,
-      created_at: new Date().toISOString(),
-      action,
-      payload,
-    });
+    const cmd: Command = { id: randomUUID(), action, payload };
+    const pending = this.readManifest();
+    pending.push(cmd);
+    this.writeManifest(pending);
     this.db
       .prepare(
         `INSERT INTO command_queue (id, action, payload, status, created_at)
          VALUES (?, ?, ?, 'pending', datetime('now'))`,
       )
-      .run(id, action, JSON.stringify(payload));
+      .run(cmd.id, action, JSON.stringify(payload));
     return cmd;
   }
 
@@ -68,10 +83,11 @@ export class CommandQueue {
     return raw;
   }
 
-  /** Consume todos los resultados pendientes del bridge. */
+  /** Consume todos los resultados pendientes del bridge y los saca del manifest. */
   consumePendingResults(): CommandResult[] {
     if (!fs.existsSync(this.paths.resultsDir)) return [];
     const out: CommandResult[] = [];
+    const consumedIds = new Set<string>();
     for (const f of fs.readdirSync(this.paths.resultsDir)) {
       if (!f.endsWith(".json")) continue;
       const p = path.join(this.paths.resultsDir, f);
@@ -87,8 +103,13 @@ export class CommandQueue {
       if (row) {
         this.applyResult(raw);
         out.push(raw);
+        consumedIds.add(raw.id);
       }
       fs.renameSync(p, path.join(this.paths.doneDir, f));
+    }
+    if (consumedIds.size > 0) {
+      const remaining = this.readManifest().filter((c) => !consumedIds.has(c.id));
+      this.writeManifest(remaining);
     }
     return out;
   }

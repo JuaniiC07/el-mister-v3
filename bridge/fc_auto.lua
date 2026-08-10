@@ -15,10 +15,10 @@
   El canal de escritura usa SOLO la API v1 documentada (edit/insert/delete de
   tablas + setters de manager):
     EditDBTableField, InsertDBTableRow, DeleteDBTableRow,
-    SetTransferBudget, SetPlayerMorale, SetPlayerForm, SetPlayerSharpness,
-    SetPlayerFitness, TransferPlayer, LoanPlayer, ReleasePlayerFromTeam,
-    TerminateLoan, DeletePresignedContract, CreatePlayer, DeletePlayer,
-    AddPlayerToTransferList, AddPlayerToLoanList, RemovePlayerFromLists
+    SetUserTransferBudget (SetTransferBudget esta rota en FC26), SetPlayerMorale,
+    SetPlayerForm, SetPlayerSharpness, SetPlayerFitness, TransferPlayer, LoanPlayer,
+    ReleasePlayerFromTeam, TerminateLoan, DeletePresignedContract, CreatePlayer,
+    DeletePlayer, AddPlayerToTransferList, AddPlayerToLoanList, RemovePlayerFromLists
 
   Formato de comando (<bridge>/commands/<id>.json):
     { "id": "cmd-...", "created_at": "...", "action": "...", "payload": {...} }
@@ -69,10 +69,14 @@ end
 local SCRIPTS_DIR = script_dir()
 local BRIDGE_DIR  = nil
 
+-- V3 usa SU PROPIO directorio (ElMisterBridgeV3) y SU PROPIO archivo de rutas
+-- (fc_v3_paths.json). NO lee fc_le_paths.json: ese es compartido con la V2 y
+-- apunta a Documents\ElMisterBridge (sin el V3), lo que hacia que el bridge V3
+-- buscara los comandos en la carpeta equivocada.
 do
   local fallback = os.getenv("ELMISTER_BRIDGE_DIR")
   if not fallback or fallback == "" then
-    fallback = (os.getenv("USERPROFILE") or os.getenv("HOME")) .. "\\Documents\\ElMisterBridge"
+    fallback = (os.getenv("USERPROFILE") or os.getenv("HOME")) .. "\\Documents\\ElMisterBridgeV3"
   end
   BRIDGE_DIR = fallback:gsub("[\\/]+$", "") .. "\\"
 end
@@ -87,14 +91,17 @@ end
 
 do
   local candidates = {
-    SCRIPTS_DIR .. "\\fc_le_paths.json",
-    BRIDGE_DIR .. "fc_le_paths.json",
-    BRIDGE_DIR .. "..\\fc_le_paths.json",
+    SCRIPTS_DIR .. "\\fc_v3_paths.json",
+    BRIDGE_DIR .. "fc_v3_paths.json",
+    BRIDGE_DIR .. "..\\fc_v3_paths.json",
   }
+  local loaded = false
   for _, p in ipairs(candidates) do
+    local before = BRIDGE_DIR
     load_paths_from_file(p)
-    if BRIDGE_DIR and BRIDGE_DIR ~= "" then break end
+    if BRIDGE_DIR ~= before then loaded = true; break end
   end
+  if Log then pcall(Log, "[elmister-v3] paths: bridge_dir=" .. BRIDGE_DIR .. " (loaded_from_file=" .. tostring(loaded) .. ")") end
 end
 
 local COMMANDS_DIR = BRIDGE_DIR .. "commands\\"
@@ -174,10 +181,39 @@ local function json_encode(tbl)
 end
 
 -- Decoder JSON recursivo (subset suficiente para commands).
+-- NOTA: Lua patterns NO tienen alternancia "|", por eso los strings se leen
+-- caracter a caracter (manejando escapes \" \\ \/ \n \t \r \u) en vez de regex.
 local function json_decode(str)
   local pos = 1
   local function skip_ws()
     while pos <= #str and str:sub(pos, pos):match("%s") do pos = pos + 1 end
+  end
+  local function read_quoted()
+    -- asumimos str:sub(pos,pos) == '"'
+    pos = pos + 1
+    local out = {}
+    while pos <= #str do
+      local ch = str:sub(pos, pos)
+      if ch == '"' then
+        pos = pos + 1
+        return table.concat(out)
+      elseif ch == "\\" then
+        local nx = str:sub(pos + 1, pos + 1)
+        local map = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b",
+                      f = "\f", n = "\n", r = "\r", t = "\t" }
+        if nx == "u" then
+          out[#out + 1] = "?"
+          pos = pos + 6
+        else
+          out[#out + 1] = map[nx] or nx
+          pos = pos + 2
+        end
+      else
+        out[#out + 1] = ch
+        pos = pos + 1
+      end
+    end
+    return nil
   end
   local function parse_value()
     skip_ws()
@@ -189,9 +225,9 @@ local function json_decode(str)
       if str:sub(pos, pos) == "}" then pos = pos + 1; return obj end
       while true do
         skip_ws()
-        local k = str:match('^"(([^"\\]|\\.)*)"', pos)
+        if str:sub(pos, pos) ~= '"' then return nil end
+        local k = read_quoted()
         if not k then return nil end
-        pos = pos + #k + 2
         skip_ws()
         if str:sub(pos, pos) ~= ":" then return nil end
         pos = pos + 1
@@ -222,16 +258,13 @@ local function json_decode(str)
       end
       return arr
     elseif ch == '"' then
-      local s = str:match('^"(([^"\\]|\\.)*)"', pos)
-      if not s then return nil end
-      pos = pos + #s + 2
-      s = s:gsub('\\"', '"'):gsub('\\\\', "\\"):gsub("\\n", "\n"):gsub("\\t", "\t"):gsub("\\r", "\r")
-      return s
+      return read_quoted()
     elseif ch == "t" then pos = pos + 4; return true
     elseif ch == "f" then pos = pos + 5; return false
     elseif ch == "n" then pos = pos + 4; return nil
     else
-      local num = str:match("^-?%d+%.?%d*[eE]?[%+%-]?%d*", pos)
+      local rest = str:sub(pos)
+      local num = rest:match("^-?%d+%.?%d*[eE]?[%+%-]?%d*")
       if not num then return nil end
       pos = pos + #num
       return tonumber(num)
@@ -290,13 +323,20 @@ local function act_ping(cmd)
   return true, "pong"
 end
 
+-- En FC26 SetTransferBudget/GetTransferBudget estan como stub (devuelven -1 y no
+-- escriben). Las funciones que funcionan de verdad son SetUserTransferBudget /
+-- GetUserTransferBudget. Usar User primero, con fallback a la generica.
 local function act_set_transfer_budget(cmd)
   local v = tonumber(cmd.payload.value)
   if not v then return false, "payload.value requerido" end
-  if not has_api("SetTransferBudget") then return false, "SetTransferBudget no disponible" end
-  local ok, err = call("SetTransferBudget", v)
+  local api_name = "SetUserTransferBudget"
+  if not has_api(api_name) then
+    api_name = "SetTransferBudget"
+    if not has_api(api_name) then return false, "SetUserTransferBudget/SetTransferBudget no disponibles" end
+  end
+  local ok, err = call(api_name, v)
   if not ok then return false, tostring(err) end
-  return true, "presupuesto -> " .. tostring(v)
+  return true, "presupuesto -> " .. tostring(v) .. " (" .. api_name .. ")"
 end
 
 local function act_set_player_number(cmd, api_name, label, min, max)
@@ -445,11 +485,8 @@ local ACTIONS = {
 -- Procesador de comandos
 -- ---------------------------------------------------------------------------
 
-local function process_command(cmd_path)
-  local raw = read_file(cmd_path)
-  if not raw then return false, "no se pudo leer " .. cmd_path end
-  local cmd = json_decode(raw)
-  if type(cmd) ~= "table" then return false, "comando invalido (json) en " .. cmd_path end
+local function process_command(cmd)
+  if type(cmd) ~= "table" then return false, "comando invalido" end
 
   local id = tostring(cmd.id or "unknown")
   local action = tostring(cmd.action or "")
@@ -476,29 +513,40 @@ local function process_command(cmd_path)
   mkdir(RESULTS_DIR)
   write_text(RESULTS_DIR .. id .. ".json", json_encode(result))
   logf("cmd %s [%s] %s -> %s", id, action, ok and "ok" or "error", tostring(message))
-
-  -- Mover el comando a done/ (no borrar, por trazabilidad).
-  mkdir(DONE_DIR)
-  os.rename(cmd_path, DONE_DIR .. id .. ".json")
   return ok, message
 end
 
 local function run_commands()
   mkdir(COMMANDS_DIR)
-  local ok, handle = pcall(io.popen, 'dir /b "' .. COMMANDS_DIR .. '" *.json 2>nul')
-  if not ok or not handle then return end
-  local listing = handle:read("*a") or ""
-  handle:close()
+  mkdir(RESULTS_DIR)
+  mkdir(DONE_DIR)
+
+  -- Manifest unico: <commandsDir>/pending.json con un array de comandos.
+  -- Evita listar directorios (io.popen no funciona en el sandbox del LE).
+  local raw = read_file(COMMANDS_DIR .. "pending.json")
+  logf("run_commands: manifest=%s existe=%s", COMMANDS_DIR .. "pending.json", tostring(raw ~= nil and raw ~= ""))
+  if not raw or raw == "" then return end
+
+  local pending = json_decode(raw)
+  logf("run_commands: decode type=%s n=%s", type(pending), type(pending) == "table" and tostring(#pending) or "?")
+  if type(pending) ~= "table" or #pending == 0 then return end
 
   local processed = 0
-  for line in listing:gmatch("[^\r\n]+") do
-    if line:match("%.json$") then
-      local full = COMMANDS_DIR .. line
-      local okp, errp = pcall(process_command, full)
-      if okp and errp then processed = processed + 1 end
+  local remaining = {}
+  for i = 1, #pending do
+    local cmd = pending[i]
+    local id = tostring(cmd.id or "")
+    if id ~= "" then
+      local ok, message = process_command(cmd)
+      processed = processed + 1
+      logf("cmd %s -> %s (%s)", id, ok and "ok" or "error", tostring(message or ""))
     end
   end
-  if processed > 0 then logf("procesados %d comando/s", processed) end
+  if processed > 0 then
+    logf("procesados %d comando/s", processed)
+    -- Vaciar el manifest: el server consume los resultados por separado.
+    write_text(COMMANDS_DIR .. "pending.json", "[]")
+  end
 end
 
 -- ---------------------------------------------------------------------------

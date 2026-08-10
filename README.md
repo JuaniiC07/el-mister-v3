@@ -12,8 +12,8 @@ app (fuente de verdad)  ──POST /api/commands──▶ commands/<id>.json
                                 (en el juego: Live Editor → Lua → Execute → elmister_v3_auto.lua)
                                                       ▼
                                                bridge ejecuta la acción
-                                              (EditDBTableField / SetTransferBudget /
-                                               SetPlayerMorale / TransferPlayer / ...)
+                                               (EditDBTableField / SetUserTransferBudget /
+                                                SetPlayerMorale / TransferPlayer / ...)
                                                       │
                                                       ▼
 app ◀── resultados en results/<id>.json ── watch/consume ──

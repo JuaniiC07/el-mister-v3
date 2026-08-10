@@ -38,8 +38,8 @@ export function writeLePaths(config: AppConfig): void {
     written_at: new Date().toISOString(),
   };
   const json = JSON.stringify(payload, null, 2);
-  fs.writeFileSync(path.join(config.leScriptsDir, "fc_le_paths.json"), json, "utf8");
-  fs.writeFileSync(path.join(config.bridgeDir, "fc_le_paths.json"), json, "utf8");
+  fs.writeFileSync(path.join(config.leScriptsDir, "fc_v3_paths.json"), json, "utf8");
+  fs.writeFileSync(path.join(config.bridgeDir, "fc_v3_paths.json"), json, "utf8");
 }
 
 export function findLatestDump(dumpsDir: string): string | null {
