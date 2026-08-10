@@ -1,0 +1,19 @@
+{
+  "name": "elmister-v3",
+  "private": true,
+  "version": "0.2.0",
+  "description": "El Mister V3: FC 26 como motor de juego, la app como fuente de verdad de la gestión (lectura + escritura via Live Editor)",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,green \"npm run dev -w server\" \"npm run dev -w web\"",
+    "build": "npm run build -w server && npm run build -w web",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "bridge:install": "node bridge/install.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
