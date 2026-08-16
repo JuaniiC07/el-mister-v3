@@ -9,6 +9,10 @@ export interface BridgePaths {
   commandsDir: string;
   resultsDir: string;
   doneDir: string;
+  facesDir: string;
+  actionFacesDir: string;
+  crestsDir: string;
+  flagsDir: string;
 }
 
 export function resolveBridgePaths(config: AppConfig): BridgePaths {
@@ -18,6 +22,10 @@ export function resolveBridgePaths(config: AppConfig): BridgePaths {
     config.commandsDir,
     config.resultsDir,
     config.doneDir,
+    config.facesDir,
+    config.actionFacesDir,
+    config.crestsDir,
+    config.flagsDir,
   ]) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -28,6 +36,10 @@ export function resolveBridgePaths(config: AppConfig): BridgePaths {
     commandsDir: config.commandsDir,
     resultsDir: config.resultsDir,
     doneDir: config.doneDir,
+    facesDir: config.facesDir,
+    actionFacesDir: config.actionFacesDir,
+    crestsDir: config.crestsDir,
+    flagsDir: config.flagsDir,
   };
 }
 
@@ -35,11 +47,26 @@ export function writeLePaths(config: AppConfig): void {
   const payload = {
     scripts_dir: config.leScriptsDir.replace(/[\\/]+$/, ""),
     bridge_dir: config.bridgeDir.replace(/[\\/]+$/, ""),
+    faces_dir: config.facesDir.replace(/[\\/]+$/, ""),
+    faces_out_rel: path
+      .relative(config.gameDir, config.facesDir)
+      .replace(/[\\/]+$/, ""),
     written_at: new Date().toISOString(),
   };
   const json = JSON.stringify(payload, null, 2);
   fs.writeFileSync(path.join(config.leScriptsDir, "fc_v3_paths.json"), json, "utf8");
   fs.writeFileSync(path.join(config.bridgeDir, "fc_v3_paths.json"), json, "utf8");
+
+  // Mantener elmister_v3_auto.lua y fc_auto.lua actualizados en el directorio de scripts de Live Editor
+  try {
+    const rootBridgeLua = path.resolve(import.meta.dirname, "..", "..", "..", "bridge", "fc_auto.lua");
+    if (fs.existsSync(rootBridgeLua) && fs.existsSync(config.leScriptsDir)) {
+      fs.copyFileSync(rootBridgeLua, path.join(config.leScriptsDir, "elmister_v3_auto.lua"));
+      fs.copyFileSync(rootBridgeLua, path.join(config.leScriptsDir, "fc_auto.lua"));
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 export function findLatestDump(dumpsDir: string): string | null {

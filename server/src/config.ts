@@ -10,6 +10,10 @@ export interface AppConfig {
   commandsDir: string;
   resultsDir: string;
   doneDir: string;
+  facesDir: string;
+  actionFacesDir: string;
+  crestsDir: string;
+  flagsDir: string;
   gameDir: string;
   dbPath: string;
 }
@@ -34,6 +38,10 @@ export function loadConfig(): AppConfig {
     commandsDir: path.join(bridgeDir, "commands"),
     resultsDir: path.join(bridgeDir, "results"),
     doneDir: path.join(bridgeDir, "commands", "done"),
+    facesDir: path.join(bridgeDir, "faces"),
+    actionFacesDir: path.join(bridgeDir, "action_faces"),
+    crestsDir: path.join(bridgeDir, "crests"),
+    flagsDir: path.join(bridgeDir, "flags"),
     gameDir: env(
       "ELMISTER_GAME_DIR",
       "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FC 26",

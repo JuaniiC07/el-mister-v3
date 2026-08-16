@@ -1,0 +1,362 @@
+@import "tailwindcss";
+
+/* ─────────────────────────────────────────────────────────────
+   El Mister · GAFFER-inspired Theme v3
+   Always dark. Cyan accent. Minimal borders.
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface2: #1c2333;
+  --surface3: #21283b;
+  --border: #30363d;
+  --border-soft: rgba(255, 255, 255, 0.06);
+
+  --text: #e6edf3;
+  --text-strong: #ffffff;
+  --muted: #8b949e;
+  --faint: #484f58;
+
+  --accent: #00e5ff;
+  --accent-strong: #00bcd4;
+  --accent-2: #7c3aed;
+  --accent-soft: rgba(0, 229, 255, 0.12);
+  --on-accent: #0d1117;
+
+  --good: #3fb950;
+  --good-soft: rgba(63, 185, 80, 0.12);
+  --warn: #d29922;
+  --warn-soft: rgba(210, 153, 34, 0.12);
+  --bad: #f85149;
+  --bad-soft: rgba(248, 81, 73, 0.12);
+
+  /* Sidebar GAFFER: ultra-delgada, fondo sólido */
+  --sidebar-bg: #010409;
+  --sidebar-bg-hover: #161b22;
+  --sidebar-text: #484f58;
+  --sidebar-text-strong: #e6edf3;
+  --sidebar-active-bg: rgba(0, 229, 255, 0.15);
+  --sidebar-active-text: #00e5ff;
+
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-card-lg: 0 4px 12px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 229, 255, 0.08);
+}
+
+[data-theme="dark"] {
+  /* GAFFER always uses dark — same vars */
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface2: var(--surface2);
+  --color-surface3: var(--surface3);
+  --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
+
+  --color-text: var(--text);
+  --color-text-strong: var(--text-strong);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-2: var(--accent-2);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+
+  --color-sidebar-bg: var(--sidebar-bg);
+  --color-sidebar-hover: var(--sidebar-bg-hover);
+  --color-sidebar-text: var(--sidebar-text);
+  --color-sidebar-text-strong: var(--sidebar-text-strong);
+  --color-sidebar-active-bg: var(--sidebar-active-bg);
+  --color-sidebar-active-text: var(--sidebar-active-text);
+
+  --font-serif: "Fraunces", "Georgia", serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-num: "Space Grotesk", "Inter", sans-serif;
+
+  --radius-card: 0.75rem;
+  --shadow-card: var(--shadow-card);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Base
+   ───────────────────────────────────────────────────────────── */
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color-scheme: dark;
+  }
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-sans);
+    letter-spacing: -0.02em;
+    color: var(--text-strong);
+    font-weight: 700;
+  }
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--accent);
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Animations
+   ───────────────────────────────────────────────────────────── */
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+@keyframes live-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(63, 185, 80, 0.5); }
+  55% { box-shadow: 0 0 0 6px transparent; }
+}
+@keyframes bar-fill {
+  from { width: 0; }
+}
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes wm-ping {
+  0% { transform-origin: center; transform: scale(0.6); opacity: 0.9; }
+  100% { transform-origin: center; transform: scale(1.6); opacity: 0; }
+}
+
+.wm-ping {
+  transform-box: fill-box;
+  animation: wm-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Utilities
+   ───────────────────────────────────────────────────────────── */
+
+.animate-fade-up {
+  animation: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-fade-in {
+  animation: fade-in 0.4s ease both;
+}
+.animate-scale-in {
+  animation: scale-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-slide-in-right {
+  animation: slide-in-right 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.live-dot {
+  animation: live-pulse 2s ease-in-out infinite;
+}
+
+.font-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.font-serif {
+  font-family: var(--font-serif);
+}
+
+.text-gradient {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bar-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    #4dd0e1 50%,
+    var(--accent) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 2.4s linear infinite;
+}
+
+.bar-fill-anim {
+  animation: bar-fill 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  transition: transform 0.15s ease;
+}
+.icon-chip:hover {
+  transform: scale(1.06);
+}
+
+/* GAFFER-style cyan glow on selected elements */
+.gaffer-glow {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 20px rgba(0, 229, 255, 0.1);
+}
+
+/* GAFFER-style row with left accent border */
+.gaffer-row-selected {
+  border-left: 3px solid var(--accent);
+  background-color: var(--accent-soft);
+}
+
+/* GAFFER-style stat tile */
+.gaffer-stat-tile {
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  padding: 1rem 1.25rem;
+  text-align: center;
+  transition: border-color 0.2s ease;
+}
+.gaffer-stat-tile:hover {
+  border-color: var(--accent);
+}
+
+/* GAFFER position badge colors */
+.pos-gk { color: #fbbf24; }
+.pos-def { color: #3fb950; }
+.pos-mid { color: #00e5ff; }
+.pos-fwd { color: #f85149; }
+
+/* GAFFER Home header stats */
+.gaffer-header-stat {
+  text-align: center;
+  min-width: 80px;
+}
+.gaffer-header-stat .value {
+  font-family: var(--font-num);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-strong);
+  line-height: 1;
+}
+.gaffer-header-stat .label {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--faint);
+  margin-top: 0.25rem;
+}
+
+/* GAFFER Match Card */
+.gaffer-match-card {
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+/* GAFFER Dashboard tile */
+.gaffer-dashboard-tile {
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  padding: 1rem 1.25rem;
+  text-align: left;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.gaffer-dashboard-tile:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+/* GAFFER Action button (highlighted) */
+.gaffer-action-primary {
+  background: var(--accent-soft);
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  border-radius: var(--radius-card);
+  padding: 0.75rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  transition: all 0.2s ease;
+  color: var(--accent);
+}
+.gaffer-action-primary:hover {
+  background: rgba(0, 229, 255, 0.2);
+}
+
+/* GAFFER Feed */
+.gaffer-feed {
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.gaffer-feed-post {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-soft);
+  transition: background 0.15s ease;
+}
+.gaffer-feed-post:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+.gaffer-feed-post:last-child {
+  border-bottom: none;
+}
+
+/* GAFFER Win probability bar */
+.gaffer-prob-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface3);
+}
+.gaffer-prob-bar .segment {
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}

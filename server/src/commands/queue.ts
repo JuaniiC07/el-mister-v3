@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
+import type { AppDatabase } from "../db/database.js";
 import type { BridgePaths } from "../bridge/paths.js";
 
 export interface CommandPayload {
@@ -35,7 +35,7 @@ export class CommandQueue {
   private readonly manifestPath: string;
 
   constructor(
-    private db: DatabaseSync,
+    private db: AppDatabase,
     private paths: BridgePaths,
   ) {
     this.manifestPath = path.join(this.paths.commandsDir, "pending.json");
@@ -56,17 +56,65 @@ export class CommandQueue {
   }
 
   enqueue(action: string, payload: CommandPayload): Command {
-    const cmd: Command = { id: randomUUID(), action, payload };
+    return this.enqueueMany([{ action, payload }])[0];
+  }
+
+  enqueueMany(items: Array<{ action: string; payload: CommandPayload }>): Command[] {
+    if (items.length === 0) return [];
+
+    // Consumir resultados previos para mantener el manifest y results limpios
+    this.consumePendingResults();
+
     const pending = this.readManifest();
-    pending.push(cmd);
-    this.writeManifest(pending);
-    this.db
-      .prepare(
-        `INSERT INTO command_queue (id, action, payload, status, created_at)
-         VALUES (?, ?, ?, 'pending', datetime('now'))`,
-      )
-      .run(cmd.id, action, JSON.stringify(payload));
-    return cmd;
+    const dedupActions = new Set(["set_squad_conditions"]);
+    const supersededIds: string[] = [];
+
+    // Deduplicar comandos encolados para no apilar cientos de tareas idénticas
+    const filteredPending = pending.filter((c) => {
+      // 1. Batch de condiciones de plantel
+      if (dedupActions.has(c.action) && items.some((it) => it.action === c.action)) {
+        supersededIds.push(c.id);
+        return false;
+      }
+      // 2. Alineación del mismo equipo
+      if (c.action === "set_lineup") {
+        const itemLineup = items.find((it) => it.action === "set_lineup");
+        if (itemLineup && (itemLineup.payload.teamid == null || itemLineup.payload.teamid === c.payload.teamid)) {
+          supersededIds.push(c.id);
+          return false;
+        }
+      }
+      // 3. Modificadores individuales repetidos sobre el mismo jugador
+      if (["set_player_morale", "set_player_form", "set_player_fitness", "set_player_sharpness"].includes(c.action)) {
+        if (items.some((it) => it.action === c.action && it.payload.playerid === c.payload.playerid)) {
+          supersededIds.push(c.id);
+          return false;
+        }
+      }
+      return true;
+    });
+
+    if (supersededIds.length > 0) {
+      const stmtSup = this.db.prepare(
+        "UPDATE command_queue SET status = 'superseded', message = 'Reemplazado por comando más reciente' WHERE id = ?",
+      );
+      for (const sid of supersededIds) {
+        stmtSup.run(sid);
+      }
+    }
+
+    const cmds: Command[] = items.map((it) => ({ id: randomUUID(), action: it.action, payload: it.payload }));
+    filteredPending.push(...cmds);
+    this.writeManifest(filteredPending);
+
+    const stmt = this.db.prepare(
+      `INSERT INTO command_queue (id, action, payload, status, created_at)
+       VALUES (?, ?, ?, 'pending', datetime('now'))`,
+    );
+    for (const cmd of cmds) {
+      stmt.run(cmd.id, cmd.action, JSON.stringify(cmd.payload));
+    }
+    return cmds;
   }
 
   /** Lee un resultado si existe (devuelve null si el bridge aún no lo ejecutó). */
@@ -80,6 +128,7 @@ export class CommandQueue {
       return null;
     }
     this.applyResult(raw);
+    try { fs.unlinkSync(p); } catch { /* ignore */ }
     return raw;
   }
 
@@ -88,13 +137,22 @@ export class CommandQueue {
     if (!fs.existsSync(this.paths.resultsDir)) return [];
     const out: CommandResult[] = [];
     const consumedIds = new Set<string>();
-    for (const f of fs.readdirSync(this.paths.resultsDir)) {
+
+    let entries: string[] = [];
+    try {
+      entries = fs.readdirSync(this.paths.resultsDir);
+    } catch {
+      return [];
+    }
+
+    for (const f of entries) {
       if (!f.endsWith(".json")) continue;
       const p = path.join(this.paths.resultsDir, f);
       let raw: CommandResult;
       try {
         raw = JSON.parse(fs.readFileSync(p, "utf8")) as CommandResult;
       } catch {
+        try { fs.unlinkSync(p); } catch { /* ignore */ }
         continue;
       }
       const row = this.db
@@ -105,7 +163,7 @@ export class CommandQueue {
         out.push(raw);
         consumedIds.add(raw.id);
       }
-      fs.renameSync(p, path.join(this.paths.doneDir, f));
+      try { fs.unlinkSync(p); } catch { /* ignore */ }
     }
     if (consumedIds.size > 0) {
       const remaining = this.readManifest().filter((c) => !consumedIds.has(c.id));

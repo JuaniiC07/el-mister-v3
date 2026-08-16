@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type CommandListRes } from "../api/client";
+import { commands, type CommandListRes } from "../api/commands";
 
 const PRESETS: Array<{ action: string; label: string; payload: () => Record<string, unknown> }> = [
   {
@@ -31,7 +31,7 @@ export default function CommandCenter() {
 
   const refresh = useCallback(async () => {
     try {
-      setState(await api.listCommands());
+      setState(await commands.list());
       setErr(null);
     } catch (e) {
       setErr(String(e));
@@ -47,7 +47,7 @@ export default function CommandCenter() {
   const run = async (action: string, payload: Record<string, unknown>) => {
     setBusy(true);
     try {
-      const cmd = await api.enqueue(action, payload);
+      const cmd = await commands.enqueue(action, payload);
       setErr(null);
       await refresh();
       return cmd;
@@ -62,7 +62,7 @@ export default function CommandCenter() {
   const consume = async () => {
     setBusy(true);
     try {
-      await api.consumeResults();
+      await commands.consume();
       await refresh();
     } catch (e) {
       setErr(String(e));

@@ -21,7 +21,11 @@ app ◀── resultados en results/<id>.json ── watch/consume ──
 
 ## Canales
 
-- **Lectura**: `dumps/<save_uid>/` (mismo patrón que V2).
+- **Lectura**: `dumps/<save_uid>/` — el bridge exporta `meta.json` (señal final),
+  `club.json`, `players.json`, `market.json`, `transfers.json`, `scouting.json`,
+  `scout_market.json`, `youth.json`, `standings.json`, `career.json`,
+  `fixtures.json`, `stats.json`; además `faces/` (minifaces PNG, solo en
+  ejecución manual porque bloquea el juego ~2s/jugador).
 - **Escritura**: `commands/<id>.json` → bridge → `results/<id>.json`.
   Solo usa la API v1 documentada del Live Editor (tablas + setters de manager),
   nada de offsets de memoria.
