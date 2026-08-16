@@ -392,6 +392,7 @@ CREATE TABLE IF NOT EXISTS academy_players (
   pos_training_progress REAL DEFAULT 0,      -- Progreso de adaptación a la nueva posición (0..100)
   promoted_at      TEXT,
   command_id       TEXT,
+  player_pid       INTEGER,                  -- playerid real asignado en FC26 (>= 480001)
   created_at       TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

@@ -743,9 +743,7 @@ local function act_transfer_player(cmd)
     local okl, loaned = call("IsPlayerLoanedOut", pid)
     if okl and loaned and has_api("TerminateLoan") then call("TerminateLoan", pid) end
   end
-  local from = tonumber(p.from_teamid or 0)
-  local release = tonumber(p.release_clause or -1)
-  local ok, err = call("TransferPlayer", pid, to, tonumber(p.transfersum or 0), tonumber(p.wage or 0), tonumber(p.contract_months or 12), from, release)
+  local ok, err = call("TransferPlayer", pid, to, tonumber(p.transfersum or 0), tonumber(p.wage or 1000), tonumber(p.contract_months or 36))
   if not ok then return false, tostring(err) end
   return true, "TransferPlayer " .. pid .. " -> " .. to
 end
@@ -796,7 +794,7 @@ local function act_set_lineup(cmd)
   if not teamid then return false, "payload.teamid requerido" end
   if not has_api("EditDBTableField") then return false, "EditDBTableField no disponible" end
 
-  local tables = {"cm_teamsheets", "mentalities"}
+  local tables = {"cm_teamsheets", "default_teamsheets", "teamsheets", "mentalities"}
   local total_edited = 0
   for ti = 1, #tables do
     local tname = tables[ti]
@@ -1315,8 +1313,14 @@ local function export_players()
 
     local overall = p and gnum(p, "overallrating", nil) or nil
     local potential = p and gnum(p, "potential", nil) or nil
-    local pos = link and link.pos
-    if pos == nil or pos < 0 then pos = p and gnum(p, "preferredposition1", nil) or nil end
+    -- Posición de campo: preferimos la preferida del jugador (0..26). El
+    -- position de teamplayerlinks es la ubicación en el equipo (ej. 28 =
+    -- Reserva/Banquillo), que para jugadores creados no es una posición de campo.
+    local pos = p and gnum(p, "preferredposition1", nil) or nil
+    local link_pos = link and link.pos
+    if (pos == nil or pos < 0) and link_pos ~= nil and link_pos >= 0 and link_pos <= 26 then
+      pos = link_pos
+    end
     local wage = c and gnum(c, "wage", nil) or nil
     local contract_end = p and gv(p, "contractvaliduntil") or nil
     if contract_end and tonumber(contract_end) and tonumber(contract_end) > 0 then
@@ -2494,13 +2498,14 @@ local function export_all(scope)
   local force = (scope == "manual")
 
   local is_full_world = (scope == "world" or scope == "full" or scope == "all")
+  local is_prematch = (scope == "prematch")
   local run = {
     club = true,
     players = true,
-    standings = true,
+    standings = not is_prematch,
     career = true,
-    fixtures = true,
-    stats = true,
+    fixtures = not is_prematch,
+    stats = not is_prematch,
     teams = is_full_world,
     market = is_full_world,
     faces = is_full_world,
@@ -2520,8 +2525,7 @@ local function export_all(scope)
   if run.players then safe("players", export_players) end
   -- Fichajes del mundo, red de ojeadores, mercado de reclutadores y cantera ya
   -- NO se exportan: la app los simula ella misma (transferencias globales,
-  -- rumores, redes de ojeadores y academia propia). export_transfers,
-  -- export_scouting, export_scout_market y export_youth quedan desactivados.
+  -- rumores, redes de ojeadores y academia propia).
   if run.standings then safe("standings", export_standings, force) end
   if run.career then safe("career", export_career) end
   if run.fixtures then safe("fixtures", export_fixtures, force) end
@@ -2551,17 +2555,10 @@ local EV_ABOUT_TO_SIM_OVER_A_MATCH = 44
 local _post_load_pending = false
 local _match_pending = false
 local _last_export = 0
-local EXPORT_THROTTLE = 5 -- segundos
+local EXPORT_THROTTLE = 10 -- segundos
 
 local _M = { _VERSION = _VERSION }
 
--- Eventos que marcan un partido del usuario:
---  * pre-partido: la app necesita datos frescos + aplicar comandos pendientes
---    (formacion, condiciones, etc.) antes de que el usuario juegue.
---  * post-partido: la app necesita los resultados (standings, stats) para
---    calcular condiciones y entrevistas.
--- Los eventos de avance de dia/semana (simulacion) NO exportan: eso acelera la
--- simulacion en FC26. Los datos se refrescan al entrar al proximo partido.
 function _M.on_event(_em, event_id, _ev)
   if event_id == EV_POST_LOAD_PREPARE then
     _post_load_pending = true
@@ -2570,7 +2567,6 @@ function _M.on_event(_em, event_id, _ev)
   end
 
   local now = os.time()
-  if now < _last_export then return end
 
   local is_prematch = event_id == EV_ABOUT_TO_ENTER_PREMATCH
       or event_id == EV_ABOUT_TO_ENTER_A_MATCH
@@ -2578,16 +2574,17 @@ function _M.on_event(_em, event_id, _ev)
   local is_completion = event_id == EV_POST_MATCH_REPORTS_DISPLAYED
       or event_id == EV_USER_MATCH_COMPLETED
 
-  if is_prematch or is_completion then
-    if is_prematch then
-      -- Escritura automatica: aplicar comandos pendientes de la app sin
-      -- ejecutar el script a mano. Luego export liviano pre-partido.
-      pcall(run_commands)
-      pcall(export_all, "prematch")
-    else
+  if is_prematch and not _match_pending then
+    _match_pending = true
+    _last_export = now + EXPORT_THROTTLE
+    pcall(run_commands)
+    pcall(export_all, "prematch")
+  elseif is_completion then
+    _match_pending = false
+    if now >= _last_export then
+      _last_export = now + EXPORT_THROTTLE
       pcall(export_all, "completion")
     end
-    _last_export = now + EXPORT_THROTTLE
   end
 end
 

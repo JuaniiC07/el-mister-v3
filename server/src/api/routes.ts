@@ -1206,7 +1206,7 @@ export function createApiRouter(
     const uid = activeSave();
     if (!uid) return res.json({ players: [], saveUid: null });
     const promoted = db.all<Record<string, unknown>>(
-      "SELECT id, name, overall, potential, position_name, age, promoted_at FROM academy_players WHERE save_uid = ? AND status = 'promoted' ORDER BY promoted_at DESC",
+      "SELECT id, name, overall, potential, position_name, age, promoted_at, player_pid FROM academy_players WHERE save_uid = ? AND status = 'promoted' ORDER BY promoted_at DESC",
       uid,
     );
     res.json({ players: listAcademy(db, uid), promoted, saveUid: uid });

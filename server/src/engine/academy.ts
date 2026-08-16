@@ -68,6 +68,7 @@ export interface AcademyProspect {
   pos_training_progress?: number;
   promoted_at: string | null;
   command_id: string | null;
+  player_pid: number | null;
 }
 
 export interface YouthCandidate {
@@ -874,6 +875,7 @@ function prospectFromRow(r: Record<string, unknown>): AcademyProspect {
     pos_training_progress: Number(r.pos_training_progress ?? 0),
     promoted_at: r.promoted_at != null ? String(r.promoted_at) : null,
     command_id: r.command_id != null ? String(r.command_id) : null,
+    player_pid: r.player_pid != null ? Number(r.player_pid) : null,
   };
 }
 
@@ -1985,13 +1987,25 @@ export function promoteProspect(
   }
 
   const height = Number(row.height ?? 180);
-  const bodyTypeCode = height > 188 ? 2 : height < 174 ? 1 : 0;
+  const bodyTypeCode = height > 188 ? 3 : height < 174 ? 1 : 2;
+
+  // Asignar un ID de jugador único y válido para FC26 (rango regens/custom >= 480001)
+  const maxPlayerRow = db.get<{ max_id: number | null }>(
+    `SELECT MAX(playerid) as max_id FROM (
+       SELECT MAX(playerid) as playerid FROM players WHERE save_uid = ?
+       UNION ALL
+       SELECT MAX(playerid) as playerid FROM team_players WHERE save_uid = ?
+     )`,
+    uid,
+    uid,
+  );
+  const allocatedPid = Math.max(480001, (maxPlayerRow?.max_id ?? 480000) + 1);
 
   // 1. Encolar inserción en la tabla players de FC26 con todos los campos cosméticos y 29 atributos
   const cmd = queue.enqueue("insert_row", {
     table: "players",
     row: {
-      playerid: -1,
+      playerid: allocatedPid,
       firstname: String(row.firstname ?? ""),
       lastname: String(row.lastname ?? ""),
       commonname: String(row.name ?? ""),
@@ -2023,31 +2037,41 @@ export function promoteProspect(
   queue.enqueue("insert_row", {
     table: "editedplayernames",
     row: {
-      playerid: -1,
+      playerid: allocatedPid,
       surname: String(row.lastname ?? ""),
       firstname: String(row.firstname ?? ""),
       commonname: String(row.name ?? ""),
     },
   });
 
-  // 3. Encolar enlace en teamplayerlinks con el club del usuario
+  // 3. Encolar enlace y contrato formal de Modo Carrera con TransferPlayer
   const userTeamId = save?.user_teamid ?? teamid;
   if (userTeamId && userTeamId > 0) {
     queue.enqueue("insert_row", {
       table: "teamplayerlinks",
       row: {
-        playerid: -1,
+        playerid: allocatedPid,
         teamid: userTeamId,
-        position: 200, // Banquillo / Reserva
+        position: 28, // Reserva / Banquillo en FC26 (rango 0..33)
         jerseynumber: Number(row.squad_number ?? 29),
       },
+    });
+    // Formalizar contrato en Modo Carrera para que aparezca en Central de Plantilla
+    queue.enqueue("transfer_player", {
+      playerid: allocatedPid,
+      to_teamid: userTeamId,
+      from_teamid: 0,
+      wage: 1000,
+      contract_months: 36,
+      transfersum: 0,
     });
   }
 
   db.run(
-    "UPDATE academy_players SET status = 'promoted', promoted_at = ?, command_id = ? WHERE id = ?",
+    "UPDATE academy_players SET status = 'promoted', promoted_at = ?, command_id = ?, player_pid = ? WHERE id = ?",
     new Date().toISOString(),
     cmd.id,
+    allocatedPid,
     prospectId,
   );
 

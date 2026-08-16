@@ -70,8 +70,35 @@ export class AppDatabase {
       ["target_position", "INTEGER"],
       ["target_position_name", "TEXT"],
       ["pos_training_progress", "REAL DEFAULT 0"],
+      ["player_pid", "INTEGER"],
     ] as const) {
       ensure("academy_players", col, type);
+    }
+
+    // Backfill player_pid para prospectos ya promovidos cuyos comandos
+    // insert_row aplicaron con playerid > 0 (rango regens/custom >= 480001).
+    const backfillRows = this.db
+      .prepare(
+        "SELECT id, command_id FROM academy_players WHERE status = 'promoted' AND (player_pid IS NULL OR player_pid <= 0)",
+      )
+      .all() as { id: string; command_id: string | null }[];
+    const getInsertPayload = this.db.prepare(
+      "SELECT payload FROM command_queue WHERE id = ? AND action = 'insert_row'",
+    );
+    const setPlayerPid = this.db.prepare("UPDATE academy_players SET player_pid = ? WHERE id = ?");
+    for (const r of backfillRows) {
+      if (!r.command_id) continue;
+      const row = getInsertPayload.get(r.command_id) as { payload?: string } | undefined;
+      if (!row?.payload) continue;
+      try {
+        const cmd = JSON.parse(row.payload) as { table?: string; row?: { playerid?: unknown } };
+        const pid = Number(cmd?.row?.playerid);
+        if (cmd?.table === "players" && Number.isFinite(pid) && pid > 0) {
+          setPlayerPid.run(pid, r.id);
+        }
+      } catch {
+        /* payload malformado: se ignora */
+      }
     }
 
     this.db.exec(`

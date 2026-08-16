@@ -51,10 +51,10 @@ export const FORMATIONS: Formation[] = [
       { pos: "LB", code: 6, x: 0.12, y: 0.22 },
       { pos: "CDM", code: 9, x: 0.63, y: 0.38 },
       { pos: "CDM", code: 9, x: 0.37, y: 0.38 },
-      { pos: "RM", code: 11, x: 0.86, y: 0.62 },
-      { pos: "CAM", code: 17, x: 0.5, y: 0.6 },
-      { pos: "LM", code: 15, x: 0.14, y: 0.62 },
       { pos: "ST", code: 21, x: 0.5, y: 0.87 },
+      { pos: "CAM", code: 17, x: 0.5, y: 0.6 },
+      { pos: "RM", code: 11, x: 0.86, y: 0.62 },
+      { pos: "LM", code: 15, x: 0.14, y: 0.62 },
     ],
   },
   {
