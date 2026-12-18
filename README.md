@@ -1,3 +1,6 @@
+
+<img width="1672" height="941" alt="image" src="https://github.com/user-attachments/assets/fa7a1c9c-c75d-4915-89d6-0a975dbc8a49" />
+
 # El Mister V3
 
 FC 26 como **motor de juego**; esta app es la **fuente de verdad** de la gestión
